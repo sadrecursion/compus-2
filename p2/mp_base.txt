@@ -1,0 +1,68 @@
+.data
+    str1: .string "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna ali-qua "
+
+.text
+show_token: # a0:string, a1:length
+   l1: lbu  t2, 0(a0)
+       beq  t2, x0, e1
+       beq  a1, x0, e1
+       out  t2, 0x1000      
+       addi a0, a0,  1
+       addi a1, a1, -1
+       beq  x0, x0, l1
+   e1: li   t0, '\n'
+       out  t0, 0x1000
+       jr ra
+
+locc:  # a0:string, a1:char
+   l2: lbu  t0, 0(a0)
+       beq  t0, x0, e2
+       beq  t0, a1, e2
+       addi a0, a0, 1
+       beq  x0, x0, l2
+   e2: jr ra
+
+skpc:  # a0:string, a1:char
+   l3: lbu  t0, 0(a0)
+       beq  t0, x0, e3
+       bne  t0, a1, e3
+       addi a0, a0, 1
+       beq  x0, x0, l3
+  e3:  jr ra
+
+main:
+     # push registers
+       addi sp, sp, -12
+       sw   ra, 0(sp)
+       sw   s0, 4(sp)
+       sw   s1, 8(sp)
+
+       la   a0, str1
+   l4: lbu  t0, 0(a0)
+       beq  t0, x0, e4
+   
+       # locate ' '
+       mv   s0, a0
+       li   a1, ' '
+       jal  ra, locc
+       mv   s1, a0
+
+       # show token
+       mv   a0, s0
+       sub  a1, s1, a0
+       jal  ra, show_token
+
+       # skip ' '
+       mv   a0, s1
+       li   a1, ' '
+       jal  ra, skpc
+
+       beq  x0, x0, l4
+       
+     # pop registers
+   e4: lw   s1, 8(sp)
+       lw   s0, 4(sp)
+       lw   ra, 0(sp)
+       addi sp, sp, 12
+
+       jr ra

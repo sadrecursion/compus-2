@@ -1,0 +1,287 @@
+{
+  "metadata": {
+    "kernelspec": {
+      "name": "node_nteract",
+      "language": "javascript",
+      "display_name": "Node.js (nteract)"
+    },
+    "kernel_info": {
+      "name": "node_nteract"
+    },
+    "language_info": {
+      "name": "javascript",
+      "version": "8.2.1",
+      "mimetype": "application/javascript",
+      "file_extension": ".js"
+    },
+    "title": "WepSIM ",
+    "nteract": {
+      "version": "nteract-on-jupyter@2.0.0"
+    }
+  },
+  "nbformat": 4,
+  "nbformat_minor": 0,
+  "cells": [
+    {
+      "cell_type": "markdown",
+      "source": "## mode",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "ep",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "mode",
+        "type": "string",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## firmware",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "\n#\n# WepSIM (https://wepsim.github.io/wepsim/)\n#\n\nbegin\n{\n   fetch:\n          # MAR <- PC\n          # MBR <- Mem[MAR]\n          # IR  <- MBR, PC <- PC + 4\n          # jump to associated microcode for op. code\n          (T2, C0),\n          (TA, R, BW=11, M1=1, C1=1),\n          (M2, C2, T1, C3),\n          (A0, B=0, C=0)\n}\n\n\n# Read from I/O device\nin reg val {\n     co=111111,\n     nwords=1,\n     reg=reg(25,21),\n     val=imm(15,0),\n     help='reg = device_registers[val]',\n     {\n         (SE=0, OFFSET=0, SIZE=10000, T3=1, C0=1),\n         (TA=1, IOR=1, BW=11, M1=1, C1=1),\n         (T1=1, LC=1,  MR=0, SELC=10101, A0=1, B=1, C=0)\n     }\n}\n\n# Write to I/O device\nout reg val {\n     co=111110,\n     nwords=1,\n     reg=reg(25,21),\n     val=imm(15,0),\n     help='device_register[val] = reg',\n     {\n         (SE=0, OFFSET=0,   SIZE=10000,   T3=1, C0=1),\n         (MR=0, SELA=10101, T9=1,         M1=0, C1=1),\n         (TA=1, TD=1,       IOW=1, BW=11, A0=1, B=1, C=0)\n     }\n}\n\n# Read clock cycles from the internal control register\nrdcycle reg1  {\n      co=111101,\n      nwords=1,\n      reg1=reg(25,21),\n      help='reg1 = load accumulated clock cycles',\n      {\n           (MH=1, T12=1, SELC=10101, LC=1, A0=1, B=1, C=0)\n      }\n}\n\n# ============= \n\n# Para obtener un 0 podemos restar el registro con sigo mismo.\nclr reg\n{\n   co=100000,\n   nwords=1,\n   reg=reg(25, 21),\n   help='reg = 0',\n   {\n      (\n         MC=1,\n         SELA=10101, SELB=10101, SELC=10101,\n         SELCOP=01011,\n         T6, LC,\n         A0, B\n      )\n   }\n}\n\n# Igualamos el registro SP a 0.\n# Cómo el 0 pasa por el bus utilizamos las señales de control para escribir el 0 en los registros PC y SR.\nstop\n{\n   co=100001,\n   nwords=1,\n   help='PC = SR = SP = 0',\n   {\n      (\n         MR, MC,\n         SELA=1110, SELB=1110, SELC=1110,\n         SELCOP=01011,\n         T6, C2, C7, LC,\n         A0, B\n      )\n   }\n}\n\nmov32 rd rs\n{\n   co=100010,\n   nwords=1,\n   rd=reg(25, 21),\n   rs=reg(20, 16),\n   help='rd = rs',\n   {\n      (\n         SELA=10000, SELC=10101,\n         T9, LC,\n         A0, B\n      )\n   }\n}\n\nadd32 rd rs1 rs2\n{\n   co=100011,\n   nwords=1,\n   rd=reg(25, 21),\n   rs1=reg(20, 16),\n   rs2=reg(15, 11),\n   help='rd = rs1 + rs2',\n   {\n      (\n         MC,\n         SELA=10000, SELB=1011, SELC=10101,\n         SELCOP=01010, SELP=11,\n         T6, LC, M7, C7,\n         A0, B\n      )\n   }\n}\n\nsub32 rd rs1 rs2\n{\n   co=100100,\n   nwords=1,\n   rd=reg(25, 21),\n   rs1=reg(20, 16),\n   rs2=reg(15, 11),\n   help='rd = rs1 - rs2',\n   {\n      (\n         MC,\n         SELA=10000, SELB=1011, SELC=10101,\n         SELCOP=01011, SELP=11,\n         T6, LC, M7, C7,\n         A0, B\n      )\n   }\n}\n\naddi16 rd rs s16\n{\n   co=100101,\n   nwords=1,\n   rd=reg(25, 21),\n   rs=reg(20, 16),\n   s16=inm(15, 0),\n   help='rd = rs + s16',\n   {\n      (\n         SE, SIZE=10000,\n         T3, C5\n      ),\n      \n      (\n         MC,\n         SELA=10000, SELC=10101,\n         MB=01, SELCOP=01010, SELP=11,\n         T6, LC, M7, C7,\n         A0, B\n      )\n   }\n}\n\nmov8m (rd), rs\n{\n   co=100110,\n   nwords=1,\n   rd=reg(25, 21),\n   rs=reg(20, 16),\n   help='(rd) = rs',\n   {\n      (\n         # Cargamos rs en MBR\n         SELA=10000,\n         T9, C1\n      ),\n\n      (\n         # Cargamos rd en MAR\n         SELA=10101,\n         T9, C0\n      ),\n\n      (\n         # Escritura\n         TA, TD, W,\n         A0, B\n      )\n   }\n}\n\nmov8r rd, (rs)\n{\n   co=100111,\n   nwords=1,\n   rd=reg(25, 21),\n   rs=reg(20, 16),\n   help='rd = (rs)',\n   {\n      (\n         # Cargamos rs en MAR\n         SELA=10000,\n         T9, C0\n      ),\n      (\n         # Lectura\n         Ta, R, BW=00, M1, C1\n      ),\n      (\n         # Almacenamos MBR en el registro rd\n         SELC=10101,\n         T1, LC, \n         A0, B\n      ),\n      \n   }\n}\n\nbrz rd, u20\n{\n   co=101000,\n   nwords=1,\n   rd=reg(25, 21),\n   u20=inm(19, 0),\n   help='if rd==0; pc = u20',\n   {\n      (\n         # Hacemos rd or rd para comprobar si es 0\n         SelA=10101, SelB=10101, SelCop=0010, MC, SelP=11, M7, C7\n      ),      \n      (\n         # Si Z=0 continua, si no saltamos al fetch\n         C=0110, MADDR=brz_if\n      ),\n      (\n         # Fetch\n         A0,B\n      ),\n      brz_if: (\n         # Guardamos u20 en el PC\n         Size=10100, Offset=00000, T3, C2, \n         A0, B\n      ),\n   }\n}\n\naddi32 rd, rs, s32 \n{\n   co=101001,\n   nwords=2,\n   rd=reg(25, 21),\n   rs=reg(20,16),\n   s32=inm(63, 32),\n   help='rd = rs + s32',\n   {\n      (\n         # Leer la direccion de s32 del PC\n         T2, C0\n      ),\n      (\n         # Leer los 32 bits\n         Ta, R, BW=11, M1, C1,\n         # Incrementar el PC\n         M2, C2\n      ),\n      (\n         # Almacenar s32 en RT2\n         T1, C5         \n      ),\n      (\n         # rd = rs + RT2 y actualizar SR\n         SelA=10000, SelC=10101, MB=01, MC, SelCop=1010, T6, LC, SelP=11, M7, C7,\n         A0,B\n      ),\n   }\n}\n\ncall s20\n{\n   co=101010,\n   nwords=1,\n   s20=inm(19, 0),\n   help='sp = sp - 4; mem[sp] = pc; pc = pc + s20 * 4',\n   {\n      (\n         # SP = SP - 4\n         SelA=01110, SelC=01110, MR, MB=10, SelCop=1011, MC, T6, LC  \n      ),\n      (\n         # Añadir el SP a MAR\n         SelA=01110, MR, T9, C0\n      ),\n      (\n         # Mover el PC a MBR y RT2\n         T2, C1, C5\n      ),\n      (\n         # Escribir el PC en mem[SP]\n         Ta, BW = 11, Td, W\n      ),\n      (\n         # Añadir s20 a RT1\n         Size = 10100, Offset = 00000, SE, T3, C4\n      ),\n      (\n         # Añadir s20 (en RT1) * 4 a RT3\n         MA, MB = 10, SelCop = 1100, MC, C6\n      ),\n\n      (\n         # Mover RT3 a RT1\n         T7, C4\n      ),\n      (\n         # Sumar el PC (en RT2) y s20*4 (en RT1) y añadirlo al PC\n         MA, MB=01, SelCop=1010, MC, T6, C2,\n         A0,B\n      ),\n   }\n}\n\nreturn\n{\n   co=101011,\n   nwords=1,\n   help='pc = mem[sp]; sp = sp + 4',\n   {\n      (\n         # Mover el SP a MAR y a RT1\n         SelA=01110, MR, T9, C0, C4\n      ),\n      (\n         # Leer mem[sp]\n         Ta, R, BW=11, M1, C1\n      ),\n      (\n         # Mover mem[sp] al PC\n         T1, C2\n      ),\n      (\n         # SP = SP (en RT1) + 4\n         MA, MB=10, SelCop=1010, MC, T6, SelC=01110, MR, LC,\n         A0,B\n      ),\n   }\n}\n\nlocc rd, u8\n{\n   co=101100,\n   nwords=1,\n   rd=reg(25,21),\n   u8=inm(7,0),\n   help='R0=MEM[rd]; while (R0 != U8) AND (R0 != \\'\\0\\'): rd = rd + 1; R0 = MEM[rd]; done',\n   {\n      locc_while: (  \n         # -- R0 = mem[rd] --\n         # Añadir rd a MAR\n         SelA=10101, T9, C0\n      ),\n      (\n         # Leer mem[rd]\n         Ta, R, BW=00, M1, C1\n      ),\n      (\n         # Mover mem[rd] a R0 y RT1\n         SelC=10100, MR, T1, LC, C4       # Aqui vendria R0 (Cambiado para que funcione)\n      ), # ----\n         \n      (  # -- (R0 == u8)? --\n         # Mover u8 a RT2\n         Size=01000, Offset=00000, T3, C5\n      ),\n      (\n         # XOR de R0 (en RT1) y u8 (en RT2), actualizar SR  (Si Z=0 -> R0 != u8)\n         SelCop=0100, MC, MA, MB=01, SelP=11, M7, C7 \n      ),\n      (\n         # Si Z=0 sigue, si no salta al fetch\n         C=0110, B, MADDR=locc_condicion_cero\n      ),\n      (\n         # Volver al fetch\n         A0, B\n      ), # ----\n\n      locc_condicion_cero: (  \n         # -- (R0 == \\0) --\n         # Mover RT1 a RT2\n         T4, C5\n      ),\n      (\n         # OR de R0 (en RT1) y R0 (en RT2), actualizar SR (Si Z=0 -> R0 != \\0)\n         SelCop=0010, MC, MA, MB=01, SelP=11, M7, C7\n      ),\n      (\n         # Si Z=0 sigue, si no salta al fetch\n         C=0110, B, MADDR=locc_suma_rd\n      ),\n      (\n         # Volver al fetch\n         A0, B\n      ), # ----\n\n      locc_suma_rd: (\n         # -- Si ambas condiciones son falsas rd = rd + 1 y vuelve al bucle --\n         SelA=10101, SelC=10101, SelCop=1010, MC, MB=11, T6, LC,\n         C=0000, B=1, MADDR=locc_while\n      ),\n   }\n}\n\nskpc rd, u8\n{\n   co=101101,\n   nwords=1,\n   rd=reg(25,21),\n   u8=inm(7,0),\n   help='R0=MEM[rd]; while (R0 != U8) AND (R0 != \\'\\0\\'): rd = rd + 1; R0 = MEM[rd]; done',\n   {\n      skpc_while: (  \n         # -- R0 = mem[rd] --\n         # Añadir rd a MAR\n         SelA=10101, T9, C0\n      ),\n      (\n         # Leer mem[rd]\n         Ta, R, BW=00, M1, C1\n      ),\n      (\n         # Mover mem[rd] a R0 y RT1\n         SelC=10100, MR, T1, LC, C4      # Aqui vendria R0 (Cambiado para que funcione)\n      ), # ----\n         \n      (  # -- (R0 == u8)? --\n         # Mover u8 a RT2\n         Size=01000, Offset=00000, T3, C5\n      ),\n      (\n         # XOR de R0 (en RT1) y u8 (en RT2), actualizar SR  (Si Z=1 -> R0 == u8)\n         SelCop=0100, MC, MA, MB=01, SelP=11, M7, C7 \n      ),\n      (\n         # Si Z=1 sigue, si no salta al fetch\n         C=0110, MADDR=skpc_condicion_cero\n      ),\n      (\n         # Volver al fetch\n         A0, B\n      ), # ----\n\n      skpc_condicion_cero: (  \n         # -- (R0 == \\0) --\n         # Mover RT1 a RT2\n         T4, C5\n      ),\n      (\n         # OR de R0 (en RT1) y R0 (en RT2), actualizar SR (Si Z=0 -> R0 != \\0)\n         SelCop=0010, MC, MA, MB=01, SelP=11, M7, C7\n      ),\n      (\n         # Si Z=0 sigue, si no salta al fetch\n         C=0110, B, MADDR=skpc_suma_rd\n      ),\n      (\n         # Volver al fetch\n         A0, B\n      ), # ----\n\n      skpc_suma_rd: (\n         # -- Si ambas condiciones son falsas rd = rd + 1 y vuelve al bucle --\n         SelA=10101, SelC=10101, SelCop=1010, MC, MB=11, T6, LC,\n         C=0000, B=1, MADDR=skpc_while\n      ),\n   }\n}\n\nregisters\n{\n    0=(R0,    x0),\n    1=(R1,    x1),\n    2=(R2,    x2),\n    3=(R3,    x3),\n    4=(R4,    x4),\n    5=(R5,    x5),\n    6=(R6,    x6),\n    7=(R7,    x7),\n    8=(R8,    x8),\n    9=(R9,    x9),\n    10=(R10,  x10),\n    11=(R11,  x11),\n    12=(AP,   x12),\n    13=(FP,   x13),\n    14=(SP,   x14) (stack_pointer),\n    15=(R15,  x15),\n\n    # 16=(a6,  x16),\n    # 17=(a7,  x17),\n    # 18=(s2,  x18),\n    # 19=(s3,  x19),\n    # 20=(s4,  x20),\n    # 21=(s5,  x21),\n    # 22=(s6,  x22),\n    # 23=(s7,  x23),\n    # 24=(s8,  x24),\n    # 25=(s9,  x25),\n    # 26=(s10, x26),\n    # 27=(s11, x27),\n    # 28=(t3,  x28),\n    # 29=(t4,  x29),\n    # 30=(t5,  x30),\n    # 31=(t6,  x31)\n}\n\n",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "firmware",
+        "type": "string",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## assembly",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": ".data\n    .align 2\n    pila_fondo: .space 32\n    pila_tope:  .word 0\n    str1:       .asciiz \"Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna ali-qua \"\n\n.text\nmain:\n    clr SP\n    addi32 SP, SP, pila_tope    # SP apunta al tope de la pila\n    clr R0                      # R0 = 0 fijo para saltos incondicionales\n    clr R1\n    addi32 R1, R1, str1         # R1 (a0) = dirección base de str1\n\nbucle_main:\n    mov8r R3, (R1)              # R3 = MEM[R1]\n    brz R3, fin_main            # Si R3 == '\\0', fin del recorrido\n\n    # Localizar el siguiente espacio ' ' (ASCII 32)\n    mov32 R4, R1                # R4 (s0) = inicio de la palabra actual\n    locc R1, 32                 # R1 avanza hasta ' ' o '\\0'\n    mov32 R5, R1                # R5 (s1) = fin de la palabra actual\n\n    # Mostrar palabra por pantalla\n    mov32 R1, R4                # R1 (a0) = inicio de la palabra\n    sub32 R2, R5, R4            # R2 (a1) = longitud (s1 - s0)\n    call 4                      # Salta 4 instrucciones hacia delante -> show_token\n\n    # Saltar espacios consecutivos hasta la siguiente palabra\n    mov32 R1, R5                # R1 (a0) = posición del espacio tras la palabra\n    skpc R1, 32                 # R1 avanza mientras encuentre ' ' (ASCII 32)\n    brz R0, bucle_main          # Salto incondicional a bucle_main\n\nfin_main:\n    stop\n\n# ---------------------------------------------------------\n# Subrutina show_token\n# Argumentos: R1 = dirección inicio palabra, R2 = longitud\n# ---------------------------------------------------------\nshow_token:\n    brz R2, fin_show            # Si longitud == 0, saltar a imprimir '\\n'\n    mov8r R3, (R1)              # R3 = carácter actual MEM[R1]\n    out R3, 0x1000              # Enviar carácter a pantalla (puerto 0x1000)\n    addi16 R1, R1, 1            # R1 = R1 + 1\n    addi16 R2, R2, -1           # R2 = R2 - 1\n    brz R0, show_token          # Salto incondicional al inicio del bucle\n\nfin_show:\n    clr R3\n    addi16 R3, R3, 10           # R3 = 10 ('\\n' en ASCII)\n    out R3, 0x1000              # Enviar salto de línea a pantalla\n    return",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "assembly",
+        "type": "string",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## state_current",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "{\n  \"time\": 1795707511578,\n  \"title\": \"clock 7638 @ &#181;address 0\",\n  \"title_short\": \"clock 7638,<br>&#181;add 0\",\n  \"content\": \"register R1 = 0x10a4; register R4 = 0x109c; register R5 = 0x10a3; memory 0x1020 = 0x803c; memory 0x1028 = 0x65726f4c; memory 0x102c = 0x7069206d; memory 0x1030 = 0x206d7573; memory 0x1034 = 0x6f6c6f64; memory 0x1038 = 0x69732072; memory 0x103c = 0x6d612074; memory 0x1040 = 0x202c7465; memory 0x1044 = 0x736e6f63; memory 0x1048 = 0x65746365; memory 0x104c = 0x20727574; memory 0x1050 = 0x70696461; memory 0x1054 = 0x69637369; memory 0x1058 = 0x6520676e; memory 0x105c = 0x2c74696c; memory 0x1060 = 0x64657320; memory 0x1064 = 0x206f6420; memory 0x1068 = 0x73756965; memory 0x106c = 0x20646f6d; memory 0x1070 = 0x706d6574; memory 0x1074 = 0x6920726f; memory 0x1078 = 0x6469636e; memory 0x107c = 0x6e756469; memory 0x1080 = 0x74752074; memory 0x1084 = 0x62616c20; memory 0x1088 = 0x2065726f; memory 0x108c = 0x64207465; memory 0x1090 = 0x726f6c6f; memory 0x1094 = 0x616d2065; memory 0x1098 = 0x20616e67; memory 0x109c = 0x2d696c61; memory 0x10a0 = 0x20617571; memory 0x8000 = 0x81c00000; memory 0x8004 = 0xa5ce0000; memory 0x8008 = 0x1024; memory 0x800c = 0x80000000; memory 0x8010 = 0x80200000; memory 0x8014 = 0xa4210000; memory 0x8018 = 0x1028; memory 0x801c = 0x9c610000; memory 0x8020 = 0xa0608048; memory 0x8024 = 0x88810000; memory 0x8028 = 0xb0200020; memory 0x802c = 0x88a10000; memory 0x8030 = 0x88240000; memory 0x8034 = 0x90452000; memory 0x8038 = 0xa8000004; memory 0x803c = 0x88250000; memory 0x8040 = 0xb4200020; memory 0x8044 = 0xa000801c; memory 0x8048 = 0x84000000; memory 0x804c = 0xa0408064; memory 0x8050 = 0x9c610000; memory 0x8054 = 0xf8601000; memory 0x8058 = 0x94210001; memory 0x805c = 0x9442ffff; memory 0x8060 = 0xa000804c; memory 0x8064 = 0x80600000; memory 0x8068 = 0x9463000a; memory 0x806c = 0xf8601000; memory 0x8070 = 0xac000000; screen 0 == Lorem; screen 1 == ipsum; screen 2 == dolor; screen 3 == sit; screen 4 == amet,; screen 5 == consectetur; screen 6 == adipiscing; screen 7 == elit,; screen 8 == sed; screen 9 == do; screen 10 == eiusmod; screen 11 == tempor; screen 12 == incididunt; screen 13 == ut; screen 14 == labore; screen 15 == et; screen 16 == dolore; screen 17 == magna; screen 18 == ali-qua; \"\n}",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "state_current",
+        "type": "object",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## state_history",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "[]",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "state_history",
+        "type": "object",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## record",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "[]",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "record",
+        "type": "object",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## cache",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "[]",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "cache",
+        "type": "object",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## tag",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "26/11/2026, 16:38:27",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "tag",
+        "type": "string",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## notify",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "true",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "notify",
+        "type": "boolean",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## wepsim_runner",
+      "metadata": {}
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "from google.colab import _message\n",
+        "nb = _message.blocking_request('get_ipynb')\n",
+        "\n",
+        "type = ''\n",
+        "ws = {'firmware': '', 'assembly': ''}\n",
+        "for cell in nb['ipynb']['cells']:\n",
+        "  if '## firmware' in cell['source']:\n",
+        "     type = 'firmware'\n",
+        "     continue\n",
+        "  if '## assembly' in cell['source']:\n",
+        "     type = 'assembly'\n",
+        "     continue\n",
+        "  if type == 'firmware':\n",
+        "     ws['firmware'] = ' '.join(cell['source']) ;\n",
+        "     type = ''\n",
+        "     continue\n",
+        "  if type == 'assembly':\n",
+        "     ws['assembly'] = ' '.join(cell['source']) ;\n",
+        "     type = ''\n",
+        "     continue\n",
+        "\n",
+        "if ws['assembly'] != '' and ws['firmware'] != '':\n",
+        "   with open('/base.mc', 'w') as f:\n",
+        "       f.write(ws['firmware'])\n",
+        "   with open('/base.asm', 'w') as f:\n",
+        "       f.write(ws['assembly'])\n",
+        "\n",
+        "if ws['assembly'] != '' and ws['firmware'] != '':\n",
+        "   !npm install  terser jq jshint yargs clear inquirer >& /dev/null\n",
+        "   !wget https://github.com/wepsim/wepsim/releases/download/v2.5.2/wepsim-2.5.2.zip >& /dev/null\n",
+        "   !unzip -o wepsim-2.5.2.zip  >& /dev/null\n",
+        "   !rm -fr   wepsim-2.5.2.zip\n",
+        "   !./wepsim-2.5.2/wepsim.sh -a stepbystep -m ep -f /base.mc -s /base.asm > ./result.csv\n",
+        "\n",
+        "df = None\n",
+        "if ws['assembly'] != '' and ws['firmware'] != '':\n",
+        "   import pandas as pd\n",
+        "   import io\n",
+        "   df1 = pd.read_csv('./result.csv')\n",
+        "   df1.columns = df1.columns.str.strip()\n",
+        "   for item in df1.columns[:]:\n",
+        "       df1[item].replace(\"\\t\",\"\",     inplace=True, regex=True)\n",
+        "       df1[item].replace(\"&nbsp;\",\"\", inplace=True, regex=True)\n",
+        "\n",
+        "%load_ext google.colab.data_table\n",
+        "df1\n"
+      ],
+      "metadata": {
+        "name": "wepsim",
+        "type": "code",
+        "collapsed": true,
+        "deletable": false,
+        "editable": true
+      }
+    }
+  ]
+}
