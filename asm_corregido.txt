@@ -1,0 +1,56 @@
+.data
+    .align 2
+    pila_fondo: .space 32
+    pila_tope:  .word 0
+    str1:       .asciiz "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna ali-qua "
+
+.text
+main:
+    clr SP
+    addi32 SP, SP, pila_tope    # SP apunta al tope de la pila
+    clr R0                      # R0 = 0 (base para salto incondicional)
+    clr R1
+    addi32 R1, R1, str1         # R1 (a0) = dirección base de str1
+    rdcycle R15
+
+
+bucle_main:
+    mov8r R3, (R1)              # R3 = MEM[R1]
+    brz R3, fin_main            # Si R3 == '\0', fin del recorrido
+
+    # Localizar el siguiente espacio ' ' (ASCII 32)
+    mov32 R4, R1                # R4 (s0) = inicio de la palabra actual
+    locc R1, 32                 # R1 avanza hasta ' ' o '\0' (spec: actualiza R0)
+    mov32 R5, R1                # R5 (s1) = fin de la palabra actual
+
+    # Mostrar palabra por pantalla
+    mov32 R1, R4                # R1 (a0) = inicio de la palabra
+    sub32 R2, R5, R4            # R2 (a1) = longitud (s1 - s0)
+    call 5                      # Salto relativo: PC_next + 5*4 -> show_token
+
+    # Saltar espacios consecutivos hasta la siguiente palabra
+    mov32 R1, R5                # R1 (a0) = posición del espacio tras la palabra
+    skpc R1, 32                 # R1 avanza mientras encuentre ' ' (spec: actualiza R0)
+    clr R0                      # Restaurar R0 para salto incondicional
+    brz R0, bucle_main          # Salto incondicional a bucle_main
+
+fin_main:
+    stop
+
+# ---------------------------------------------------------
+# Subrutina show_token
+# Argumentos: R1 = dirección inicio palabra, R2 = longitud
+# ---------------------------------------------------------
+show_token:
+    brz R2, fin_show            # Si longitud == 0, saltar a imprimir '\n'
+    mov8r R3, (R1)              # R3 = carácter actual MEM[R1]
+    out R3, 0x1000              # Enviar carácter a pantalla (puerto 0x1000)
+    addi16 R1, R1, 1            # R1 = R1 + 1
+    addi16 R2, R2, -1           # R2 = R2 - 1
+    brz R0, show_token          # Salto incondicional al inicio del bucle (R0==0)
+
+fin_show:
+    clr R3
+    addi16 R3, R3, 10           # R3 = 10 ('\n' en ASCII)
+    out R3, 0x1000              # Enviar salto de línea a pantalla
+    return

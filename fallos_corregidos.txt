@@ -1,0 +1,79 @@
+LISTADO DE FALLOS CORREGIDOS - Práctica 2
+========================================
+
+Alcance: se han revisado asm.txt y microcode.txt. No se ha tenido en cuenta la memoria ni el uso de R0 para pruebas (salvo conformidad con la especificación).
+
+ASM (asm.txt -> asm_corregido.txt)
+----------------------------------
+
+1) [ASM:32] call con offset incorrecto según layout
+   - Original: "call 4" con comentario "Salta 4 instrucciones hacia delante -> show_token".
+   - Problema: la semántica de call es PC = PC + S20*4, donde PC ya está incrementado tras fetch. El offset debe calcularse desde la instrucción siguiente a call hasta el destino real. Además, al insertar la restauración de R0, el layout cambia.
+   - Corrección: "call 5" en el layout corregido. Se recomienda recalcular el offset en WepSIM tras cualquier cambio de layout.
+
+2) [ASM:36] Salto incondicional dependiente de R0 tras skpc
+   - Original: "skpc R1, 32" seguido de "brz R0, bucle_main".
+   - Problema: la especificación indica que locc/skpc actualizan R0=MEM[R1]. Tras skpc, R0 puede quedar distinto de 0 (inicio de la siguiente palabra), por lo que brz no saltaría y el programa terminaría prematuramente en fin_main.
+   - Corrección: se añade "clr R0" antes de "brz R0, bucle_main". Nota: si se mantiene una implementación de skpc/locc que no escribe R0 por pruebas, este clr es redundante pero inocuo.
+
+3) [ASM] Comentarios/semántica de locc/skpc
+   - Original: comentarios no reflejaban que R0 se actualiza según spec.
+   - Corrección: comentarios actualizados para indicar "spec: actualiza R0".
+
+
+MICROCÓDIGO (microcode.txt -> microcode_corregido.txt)
+------------------------------------------------------
+
+4) [MC:clr] Actualización indebida del registro SR
+   - Original: clr ejecutaba SELP=11, M7, C7.
+   - Problema: la Tabla 1 indica "No se actualiza SR" para clr.
+   - Corrección: se eliminan SELP, M7 y C7; clr solo escribe 0 en el registro destino.
+
+5) [MC:mov8m] Falta ancho de byte en escritura de memoria
+   - Original: ciclo de escritura "TA, TD, W, A0, B" sin BW.
+   - Problema: mov8m debe escribir un byte; sin BW=00 puede escribir tamaño incorrecto según configuración.
+   - Corrección: "TA, TD, BW=00, W, A0, B".
+
+6) [MC:brz] Actualización indebida del registro SR
+   - Original: brz hacía OR rd,rd con SELP=11,M7,C7 y alteraba SR.
+   - Problema: la Tabla 1 indica "No se actualiza SR" para brz.
+   - Corrección: se guarda SR con "T8, C4" al inicio, se realiza la comparación, y se restaura SR con "T4, M7=0, C7" antes de fetch o antes de cargar PC. Verificar en WepSIM que T8/M7=0,C7 restauran SR correctamente en la arquitectura usada.
+
+7) [MC:locc] Condiciones del bucle invertidas
+   - Original: tras XOR con U8 usaba C=0110 y saltaba a locc_condicion_cero cuando Z==1 (igual), pero el código de locc_condicion_cero continuaba comprobando null y podía seguir; además la rama para "igual a U8" debía terminar. Tras OR para '\0', usaba C=0110,B y saltaba a locc_suma_rd cuando Z==0 (no null), pero en caso Z==1 (era null) caía a incrementar rd.
+   - Problema: spec: "while (R0 != U8) AND (R0 != '\0'): rd = rd + 1; R0 = MEM[rd]; done". Debe salir si R0==U8 o si R0=='\0'.
+   - Corrección: se usa C=0111 (Z==0, NZ) para saltar a la siguiente comprobación/incremento solo cuando la condición de salida NO se cumple; si se cumple, cae a A0,B (fetch). Lógica: si R0!=U8 continúa a comprobar null; si R0!= '\0' continúa a rd=rd+1; en caso contrario termina.
+
+8) [MC:skpc] Help string incorrecto y condición de null invertida
+   - Original: help decía "while (R0 != U8)...", igual que locc; la comprobación de '\0' saltaba a skpc_suma_rd cuando Z==0, pero cuando Z==1 (era null) caía a incrementar rd.
+   - Problema: spec skpc: "while (R0 == U8) AND (R0 != '\0'): rd = rd + 1; R0 = MEM[rd]; done". Además, si R0=='\0' debe terminar, no incrementar.
+   - Corrección: help actualizado a la condición correcta. Comparación de U8 mantiene C=0110 (continúa si Z==1, es decir R0==U8). Comprobación de null usa C=0111 para incrementar solo si R0!='\0'; si es null, va a fetch.
+
+9) [MC:locc/skpc] Escritura en R20 en lugar de R0
+   - Original: "SelC=10100, MR, T1, LC, C4" escribía en el registro seleccionado por 10100 (R20 en la codificación usada), con comentario indicando cambio por pruebas.
+   - Problema: la especificación exige "R0=MEM[R1]".
+   - Corrección: "SelC=00000, MR, T1, LC, C4" para escribir en R0. Mantener esto en la entrega final; para pruebas locales puede cambiarse temporalmente, pero no cumple spec.
+
+10) [MC:mov8r] Formato menor
+    - Original: coma final innecesaria en el último ciclo.
+    - Corrección: eliminado formato sobrante.
+
+11) [MC:call] Riesgo de portabilidad en operación *4
+    - Original: "MA, MB = 10, SelCop = 1100, MC, C6" para calcular s20*4.
+    - Problema/observación: depende de que SelCop=1100 implemente el desplazamiento/multiplicación por 4 en la ALU de la configuración WepSIM usada. No es un bug seguro, pero es un punto a verificar.
+    - Corrección: se mantiene la lógica y se añade comentario explícito de verificación. Alternativa portable: dos sumas o desplazar mediante operaciones soportadas por la ALU disponible.
+
+12) [ASM:call offset] Recalculo por cambio de layout
+    - Observación: cualquier inserción/eliminación de instrucciones entre call y show_token cambia S20. Tras añadir "clr R0", el offset pasó a 5.
+    - Recomendación: comprobar en WepSIM con etiquetas/simulación que PC llega a show_token.
+
+
+COMPROBACIONES PENDIENTES (no modificadas por petición/alcance)
+--------------------------------------------------------------
+
+- Memoria: no revisada.
+- R0 para pruebas: el usuario indicó no tenerlo en cuenta; la versión corregida cumple spec escribiendo R0 en locc/skpc.
+- e1_checkpoint.txt: debe contener solo microcódigo de instrucciones pedidas, sin fetch ni sección de registros.
+- e2_checkpoint.txt: debe contener programa ensamblador + microcódigo con fetch y sección de registros.
+- Medición Tabla 3 (ciclos, CPI, %) para VAX-11 y comparación con RISC-V: pendiente de ejecutar en WepSIM.
+- Verificar en WepSIM: restauración de SR en brz (T8/C4, T4/M7=0/C7), SelCop=1100 en call, comportamiento de C=0111/B/MADDR.
