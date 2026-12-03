@@ -1,0 +1,287 @@
+{
+  "metadata": {
+    "kernelspec": {
+      "name": "node_nteract",
+      "language": "javascript",
+      "display_name": "Node.js (nteract)"
+    },
+    "kernel_info": {
+      "name": "node_nteract"
+    },
+    "language_info": {
+      "name": "javascript",
+      "version": "8.2.1",
+      "mimetype": "application/javascript",
+      "file_extension": ".js"
+    },
+    "title": "WepSIM ",
+    "nteract": {
+      "version": "nteract-on-jupyter@2.0.0"
+    }
+  },
+  "nbformat": 4,
+  "nbformat_minor": 0,
+  "cells": [
+    {
+      "cell_type": "markdown",
+      "source": "## mode",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "ep",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "mode",
+        "type": "string",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## firmware",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "# Para obtener un 0 podemos restar el registro con sigo mismo.\nclr reg\n{\n   co=100000,\n   nwords=1,\n   reg=reg(25, 21),\n   help='reg = 0',\n   {\n      (\n         MC=1,\n         SELA=10101, SELB=10101, SELC=10101,\n         SELCOP=01011,\n         T6, LC,\n         A0, B\n      )\n   }\n}\n\n# Igualamos el registro SP a 0.\n# Como el 0 pasa por el bus utilizamos las senales de control para escribir el 0 en los registros PC y SR.\nstop\n{\n   co=100001,\n   nwords=1,\n   help='PC = SR = SP = 0',\n   {\n      (\n         MR, MC,\n         SELA=1110, SELB=1110, SELC=1110,\n         SELCOP=01011,\n         T6, C2, C7, LC,\n         A0, B\n      )\n   }\n}\n\nmov32 rd rs\n{\n   co=100010,\n   nwords=1,\n   rd=reg(25, 21),\n   rs=reg(20, 16),\n   help='rd = rs',\n   {\n      (\n         SELA=10000, SELC=10101,\n         T9, LC,\n         A0, B\n      )\n   }\n}\n\nadd32 rd rs1 rs2\n{\n   co=100011,\n   nwords=1,\n   rd=reg(25, 21),\n   rs1=reg(20, 16),\n   rs2=reg(15, 11),\n   help='rd = rs1 + rs2',\n   {\n      (\n         MC,\n         SELA=10000, SELB=1011, SELC=10101,\n         SELCOP=01010, SELP=11,\n         T6, LC, M7, C7,\n         A0, B\n      )\n   }\n}\n\nsub32 rd rs1 rs2\n{\n   co=100100,\n   nwords=1,\n   rd=reg(25, 21),\n   rs1=reg(20, 16),\n   rs2=reg(15, 11),\n   help='rd = rs1 - rs2',\n   {\n      (\n         MC,\n         SELA=10000, SELB=1011, SELC=10101,\n         SELCOP=01011, SELP=11,\n         T6, LC, M7, C7,\n         A0, B\n      )\n   }\n}\n\naddi16 rd rs s16\n{\n   co=100101,\n   nwords=1,\n   rd=reg(25, 21),\n   rs=reg(20, 16),\n   s16=inm(15, 0),\n   help='rd = rs + s16',\n   {\n      (\n         SE, SIZE=10000,\n         T3, C5\n      ),\n      \n      (\n         MC,\n         SELA=10000, SELC=10101,\n         MB=01, SELCOP=01010, SELP=11,\n         T6, LC, M7, C7,\n         A0, B\n      )\n   }\n}\n\nmov8m (rd), rs\n{\n   co=100110,\n   nwords=1,\n   rd=reg(25, 21),\n   rs=reg(20, 16),\n   help='(rd) = rs',\n   {\n      (\n         # Cargamos rs en MBR\n         SELA=10000,\n         T9, C1\n      ),\n\n      (\n         # Cargamos rd en MAR\n         SELA=10101,\n         T9, C0\n      ),\n\n      (\n         # Escritura\n         TA, TD, W, BW=00,\n         A0, B\n      )\n   }\n}\n\nmov8r rd, (rs)\n{\n   co=100111,\n   nwords=1,\n   rd=reg(25, 21),\n   rs=reg(20, 16),\n   help='rd = (rs)',\n   {\n      (\n         # Cargamos rs en MAR\n         SELA=10000,\n         T9, C0\n      ),\n      (\n         # Lectura\n         Ta, R, BW=00, M1, C1\n      ),\n      (\n         # Almacenamos MBR en el registro rd\n         SELC=10101,\n         T1, LC, \n         A0, B\n      ),\n      \n   }\n}\n\n# Salto absoluto que conserva el registro de estado.\nbrz rd, u20\n{\n   co=101000,\n   nwords=1,\n   rd=reg(25,21),\n   u20=inm(19,0),\n   help='if rd == 0 then PC = u20',\n   {\n      # Salvamos SR antes de calcular la condicion.\n      (T8, C4),\n      (MC, SelA=10101, SelB=10101, SelCop=0010, SelP=11, M7, C7),\n      # Si Z=0, no cambiamos PC.\n      (C=0110, B, MADDR=brz_restore),\n      (Size=10100, Offset=00000, T3, C2),\n      # Restauramos todos los bits de SR en ambos caminos.\n      brz_restore: (T4, C7, A0, B)\n   }\n}\n\naddi32 rd, rs, s32 \n{\n   co=101001,\n   nwords=2,\n   rd=reg(25, 21),\n   rs=reg(20,16),\n   s32=inm(63, 32),\n   help='rd = rs + s32',\n   {\n      (\n         # Leer la direccion de s32 del PC\n         T2, C0\n      ),\n      (\n         # Leer los 32 bits\n         Ta, R, BW=11, M1, C1,\n         # Incrementar el PC\n         M2, C2\n      ),\n      (\n         # Almacenar s32 en RT2\n         T1, C5         \n      ),\n      (\n         # rd = rs + RT2 y actualizar SR\n         SelA=10000, SelC=10101, MB=01, MC, SelCop=1010, T6, LC, SelP=11, M7, C7,\n         A0,B\n      ),\n   }\n}\n\n# Apila la direccion de retorno y salta relativamente a PC.\ncall s20\n{\n   co=101010,\n   nwords=1,\n   s20=inm(19,0),\n   help='sp = sp - 4; mem[sp] = pc; pc = pc + s20 * 4',\n   {\n      # Decrementamos SP y cargamos MAR en paralelo.\n      (MR, MC, SelA=01110, SelC=01110, MB=10, SelCop=1011, T6, LC, C0),\n      # Guardamos PC en MBR y RT2.\n      (T2, C1, C5),\n      # Escribimos la palabra en la pila y extendemos el desplazamiento.\n      (TA, TD, W, BW=11, SE, Size=10100, Offset=00000, T3, C4),\n      # Multiplicamos por cuatro; RT3 recibe el resultado.\n      (MA, MB=10, SelCop=1100, MC, C6),\n      (T7, C4),\n      # Sumamos al PC posterior al fetch.\n      (MA, MB=01, SelCop=1010, MC, T6, C2, A0, B)\n   }\n}\n\nreturn\n{\n   co=101011,\n   nwords=1,\n   help='pc = mem[sp]; sp = sp + 4',\n   {\n      (\n         # Mover el SP a MAR y a RT1\n         SelA=01110, MR, T9, C0, C4\n      ),\n      (\n         # Leer mem[sp]\n         Ta, R, BW=11, M1, C1\n      ),\n      (\n         # Mover mem[sp] al PC\n         T1, C2\n      ),\n      (\n         # SP = SP (en RT1) + 4\n         MA, MB=10, SelCop=1010, MC, T6, SelC=01110, MR, LC,\n         A0,B\n      ),\n   }\n}\n\n# locc: busca en la cadena hasta cumplir la condicion o encontrar el NUL.\nlocc rd, u8\n{\n   co=101100,\n   nwords=1,\n   rd=reg(25,21),\n   u8=inm(7,0),\n   help='locc rd, u8',\n   {\n      # El inmediato es invariante durante todo el bucle.\n      (Size=01000, Offset=00000, T3, C5),\n      locc_loop: (SelA=10101, T9, C0),\n      (TA, R, BW=00, M1, C1),\n      # Conservamos el byte leido en R0 y RT1.\n      (MR, SelC=00000, T1, LC, C4),\n      # Primero comprobamos que R0 no es NUL.\n      (MC, MR, SelA=00000, SelB=00000, SelCop=0010, SelP=11, M7, C7),\n      (C=0110, MADDR=locc_done),\n      # Comparamos el byte y U8 sin modificar el inmediato.\n      (MC, MA, MB=01, SelCop=0100, SelP=11, M7, C7),\n      (C=0110, MADDR=locc_done),\n      # Avanzamos al siguiente byte.\n      (SelA=10101, SelC=10101, MC, MB=11, SelCop=1010, T6, LC, C=0000, B, MADDR=locc_loop),\n      locc_done: (A0, B)\n   }\n}\n\n# skpc: busca en la cadena hasta cumplir la condicion o encontrar el NUL.\nskpc rd, u8\n{\n   co=101101,\n   nwords=1,\n   rd=reg(25,21),\n   u8=inm(7,0),\n   help='skpc rd, u8',\n   {\n      # El inmediato es invariante durante todo el bucle.\n      (Size=01000, Offset=00000, T3, C5),\n      skpc_loop: (SelA=10101, T9, C0),\n      (TA, R, BW=00, M1, C1),\n      # Conservamos el byte leido en R0 y RT1.\n      (MR, SelC=00000, T1, LC, C4),\n      # Primero comprobamos que R0 no es NUL.\n      (MC, MR, SelA=00000, SelB=00000, SelCop=0010, SelP=11, M7, C7),\n      (C=0110, MADDR=skpc_done),\n      # Comparamos el byte y U8 sin modificar el inmediato.\n      (MC, MA, MB=01, SelCop=0100, SelP=11, M7, C7),\n      (C=0110, B, MADDR=skpc_done),\n      # Avanzamos al siguiente byte.\n      (SelA=10101, SelC=10101, MC, MB=11, SelCop=1010, T6, LC, C=0000, B, MADDR=skpc_loop),\n      skpc_done: (A0, B)\n   }\n}\n",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "firmware",
+        "type": "string",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## assembly",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "assembly",
+        "type": "string",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## state_current",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "{}",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "state_current",
+        "type": "object",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## state_history",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "[]",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "state_history",
+        "type": "object",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## record",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "[]",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "record",
+        "type": "object",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## cache",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "[]",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "cache",
+        "type": "object",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## tag",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "03/12/2026",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "tag",
+        "type": "string",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## notify",
+      "metadata": {
+        "collapsed": false,
+        "deletable": false,
+        "editable": false
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": "true",
+      "outputs": [],
+      "execution_count": 1,
+      "metadata": {
+        "name": "notify",
+        "type": "boolean",
+        "collapsed": false,
+        "deletable": false,
+        "editable": true
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": "## wepsim_runner",
+      "metadata": {}
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "from google.colab import _message\n",
+        "nb = _message.blocking_request('get_ipynb')\n",
+        "\n",
+        "type = ''\n",
+        "ws = {'firmware': '', 'assembly': ''}\n",
+        "for cell in nb['ipynb']['cells']:\n",
+        "  if '## firmware' in cell['source']:\n",
+        "     type = 'firmware'\n",
+        "     continue\n",
+        "  if '## assembly' in cell['source']:\n",
+        "     type = 'assembly'\n",
+        "     continue\n",
+        "  if type == 'firmware':\n",
+        "     ws['firmware'] = ' '.join(cell['source']) ;\n",
+        "     type = ''\n",
+        "     continue\n",
+        "  if type == 'assembly':\n",
+        "     ws['assembly'] = ' '.join(cell['source']) ;\n",
+        "     type = ''\n",
+        "     continue\n",
+        "\n",
+        "if ws['assembly'] != '' and ws['firmware'] != '':\n",
+        "   with open('/base.mc', 'w') as f:\n",
+        "       f.write(ws['firmware'])\n",
+        "   with open('/base.asm', 'w') as f:\n",
+        "       f.write(ws['assembly'])\n",
+        "\n",
+        "if ws['assembly'] != '' and ws['firmware'] != '':\n",
+        "   !npm install  terser jq jshint yargs clear inquirer >& /dev/null\n",
+        "   !wget https://github.com/wepsim/wepsim/releases/download/v2.5.2/wepsim-2.5.2.zip >& /dev/null\n",
+        "   !unzip -o wepsim-2.5.2.zip  >& /dev/null\n",
+        "   !rm -fr   wepsim-2.5.2.zip\n",
+        "   !./wepsim-2.5.2/wepsim.sh -a stepbystep -m ep -f /base.mc -s /base.asm > ./result.csv\n",
+        "\n",
+        "df = None\n",
+        "if ws['assembly'] != '' and ws['firmware'] != '':\n",
+        "   import pandas as pd\n",
+        "   import io\n",
+        "   df1 = pd.read_csv('./result.csv')\n",
+        "   df1.columns = df1.columns.str.strip()\n",
+        "   for item in df1.columns[:]:\n",
+        "       df1[item].replace(\"\\t\",\"\",     inplace=True, regex=True)\n",
+        "       df1[item].replace(\"&nbsp;\",\"\", inplace=True, regex=True)\n",
+        "\n",
+        "%load_ext google.colab.data_table\n",
+        "df1\n"
+      ],
+      "metadata": {
+        "name": "wepsim",
+        "type": "code",
+        "collapsed": true,
+        "deletable": false,
+        "editable": true
+      }
+    }
+  ]
+}
